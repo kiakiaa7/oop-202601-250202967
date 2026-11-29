@@ -16,15 +16,37 @@ Format tiap entri:
 
 ## Aturan ambigu dari docs/aturan-bisnis.md
 
-Salin setiap pertanyaan ambigu (nomor 1 sampai 7) ke sini dan jawab. Contoh:
-
 ## A-01: batas waktu bentrok
-- Pertanyaan: 09:00-11:00 dan 11:00-13:00 pada aset yang sama bentrok atau tidak?
-- Keputusan: (isi)
-- Alasan: (isi)
-- Dampak ke kode: (isi)
-- Tes yang membuktikan: (isi)
+- Pertanyaan: Peminjaman 09:00-11:00 dan 11:00-13:00 pada aset yang sama: bentrok atau tidak?
+- Keputusan: TIDAK bentrok. Dua rentang waktu dianggap bentrok hanya jika mulai satu secara strict lebih kecil dari selesai yang lain, dan sebaliknya (a.mulai < b.selesai DAN b.mulai < a.selesai). Jika selesai tepat sama dengan mulai, kondisi strict tidak terpenuhi sehingga tidak bentrok.
+- Alasan: Semantik interval setengah-terbuka [mulai, selesai) adalah standar yang lazim dipakai di sistem penjadwalan. Dengan keputusan ini, slot bisa disusun rapat tanpa celah — misalnya petugas tidak perlu menyisakan jeda antar peminjaman yang berbeda. Kalau batas dihitung sebagai bentrok, dua peminjaman yang berurutan tidak bisa dijadwalkan tanpa gap, yang tidak masuk akal untuk aset seperti ruang kelas.
+- Dampak ke kode: `JadwalPeminjaman.bentrok()` — kondisi tumpang tindih menggunakan `isBefore()` (strict), bukan `isBefore() || isEqual()`.
+- Tes yang membuktikan: `BatasBentrokTest.selesaiSamaDenganMulaiTidakBentrok`, `BatasBentrokTest.mulaiSamaDenganSelesaiOrdeBalikTidakBentrok`, `BatasBentrokTest.tigaSlotRapatTidakSalingBentrok`
+
+## A-02: pembulatan hari keterlambatan
+- Pertanyaan: Bagaimana denda dihitung bila terlambat 1 menit atau 25 jam?
+- Keputusan: Sistem `hitungDenda(int hariTerlambat)` hanya menerima hari bulat (integer). Konversi dari durasi aktual ke hari bulat adalah tanggung jawab pemanggil. Konvensi yang dipakai: pembulatan ke atas (ceiling) — 1 menit terlambat = 1 hari, 25 jam terlambat = 2 hari.
+- Alasan: Pembulatan ke atas berpihak pada perlindungan aset dan menciptakan insentif pengembalian tepat waktu. Pembulatan ke bawah akan memperbolehkan keterlambatan gratis selama hampir satu hari penuh.
+- Dampak ke kode: `LayananDenda` dan kode pemanggil yang menghitung selisih waktu sebelum memanggil `hitungDenda`.
+- Tes yang membuktikan: (belum ada tes terpisah, dicatat sebagai keputusan arsitektur)
+
+## A-03: satu peminjam meminjam aset sama dua kali sehari
+- Pertanyaan: Bolehkah satu peminjam meminjam aset yang sama dua kali pada hari yang sama?
+- Keputusan: Boleh, selama rentang waktunya tidak tumpang tindih (tidak bentrok sesuai A-01).
+- Alasan: Tidak ada aturan bisnis yang melarang ini. Misalnya, seseorang bisa meminjam ruang pagi 08:00-10:00 lalu meminjam lagi sore 14:00-16:00. Pemeriksaan bentrok sudah cukup untuk mencegah konflik jadwal.
+- Dampak ke kode: `JadwalPeminjaman.bentrok()` hanya memeriksa tumpang tindih waktu, bukan identitas peminjam.
+- Tes yang membuktikan: (dapat ditambahkan di BatasBentrokTest jika diperlukan)
+
+## A-04: status DITOLAK/DIBATALKAN tidak menempati jadwal
+- Pertanyaan: Apakah peminjaman berstatus DITOLAK atau DIBATALKAN masih menempati jadwal?
+- Keputusan: Tidak. Peminjaman yang sudah DITOLAK atau DIBATALKAN tidak dianggap aktif dan tidak menghalangi peminjaman baru pada rentang waktu yang sama.
+- Alasan: Secara logis, peminjaman yang dibatalkan tidak terjadi. Memasukkannya ke pemeriksaan bentrok akan memblokir slot yang sebenarnya kosong.
+- Dampak ke kode: `JadwalPeminjaman.ajukan()` (minggu 9) perlu memfilter peminjaman dengan status terminal sebelum memeriksa bentrok, atau cukup memanggil `bentrok()` yang saat ini tidak memfilter status (keputusan ini bisa direvisi saat minggu 9).
+- Tes yang membuktikan: (akan ditambahkan saat minggu 9)
 
 ## Asumsi lain
 
-Tambahkan di sini keputusan lain yang Anda ambil: rumus denda progresif, perubahan skema database, format error API, dan seterusnya.
+## A-05: rumus denda progresif
+- Keputusan: `DendaProgresif.hitung(aset, n)` menghitung Σ aset.hitungDenda(i) untuk i dari 1 sampai n. Ini berarti hari ke-1 dikenai denda 1× tarif harian, hari ke-2 dikenai 2× tarif harian, dan seterusnya secara kumulatif.
+- Alasan: Rumus ini memenuhi syarat minimal yang diuji: 0 hari = 0, tidak pernah lebih murah dari DendaFlat, dan tidak pernah turun saat hari bertambah.
+- Dampak ke kode: `DendaProgresif.hitung()` sudah diimplementasikan dengan loop akumulatif.
