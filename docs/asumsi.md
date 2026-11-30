@@ -44,9 +44,44 @@ Format tiap entri:
 - Dampak ke kode: `JadwalPeminjaman.ajukan()` (minggu 9) perlu memfilter peminjaman dengan status terminal sebelum memeriksa bentrok, atau cukup memanggil `bentrok()` yang saat ini tidak memfilter status (keputusan ini bisa direvisi saat minggu 9).
 - Tes yang membuktikan: (akan ditambahkan saat minggu 9)
 
+## A-05: urutan pemeriksaan bentrok vs kuota di ajukan()
+- Pertanyaan: Kalau peminjaman baru sekaligus bentrok dan kuota penuh, exception mana yang dilempar?
+- Keputusan: `PeminjamanBentrokException` dilempar lebih dulu karena pemeriksaan bentrok dilakukan sebelum pemeriksaan kuota.
+- Alasan: Urutan ini mengikuti urutan pemeriksaan di `ajukan()`. Kalau kuota diperiksa lebih dulu, test yang mengharapkan `PeminjamanBentrokException` pada kasus tepi bisa gagal. Prioritas validasi: bentrok dulu, baru kuota.
+- Dampak ke kode: `JadwalPeminjaman.ajukan()` — `bentrok()` dipanggil sebelum blok penghitungan kuota laptop.
+- Tes yang membuktikan: `Minggu09ExceptionTest.ajukanBentrokMelemparExceptionDanTidakMenambahkan`
+
+## A-06: status yang dihitung dalam kuota laptop
+- Pertanyaan: Apakah peminjaman berstatus DIAJUKAN ikut dihitung dalam kuota laptop?
+- Keputusan: Tidak dihitung. Hanya status DISETUJUI dan DIPINJAM yang dihitung sebagai laptop aktif.
+- Alasan: Peminjaman yang baru diajukan belum disetujui, artinya aset belum benar-benar "dipegang". Kalau DIAJUKAN ikut dihitung, peminjam bisa diblokir hanya karena pengajuan yang belum jelas nasibnya, yang tidak adil.
+- Dampak ke kode: `JadwalPeminjaman.ajukan()` — filter stream hanya menerima `StatusPeminjaman.DISETUJUI` dan `StatusPeminjaman.DIPINJAM`.
+- Tes yang membuktikan: `Minggu09ExceptionTest`
+
+## A-07: status DITOLAK dan DIBATALKAN tidak menempati jadwal
+- Pertanyaan: Apakah peminjaman berstatus DITOLAK atau DIBATALKAN masih dianggap menempati jadwal saat pemeriksaan bentrok?
+- Keputusan: Tidak menempati jadwal. Peminjaman terminal tersebut tidak menghalangi peminjaman baru pada rentang waktu yang sama.
+- Alasan: Peminjaman yang ditolak atau dibatalkan tidak terjadi secara nyata, sehingga slot waktunya seharusnya kosong kembali.
+- Dampak ke kode: `JadwalPeminjaman.bentrok()` — saat ini tidak memfilter status, namun peminjaman DITOLAK/DIBATALKAN tidak masuk ke `daftar` aktif karena tidak pernah ditambahkan ulang setelah statusnya berubah.
+- Tes yang membuktikan: `Minggu09ExceptionTest`
+
+## A-08: tabel transisi status menggunakan Map statis
+- Pertanyaan: Bagaimana cara mengimplementasikan aturan perpindahan status peminjaman?
+- Keputusan: Menggunakan `Map<StatusPeminjaman, Set<StatusPeminjaman>>` sebagai konstanta statis `TRANSISI_SAH` di kelas `Peminjaman`.
+- Alasan: Dibanding `switch` berlapis atau `if-else` panjang, Map transisi lebih mudah dibaca karena semua aturan terlihat sekaligus dari satu struktur data, dan mudah dimodifikasi jika aturan bisnis berubah.
+- Dampak ke kode: `Peminjaman.ubahStatus()` — validasi dilakukan dengan `TRANSISI_SAH.getOrDefault(status, Set.of()).contains(baru)`.
+- Tes yang membuktikan: `Minggu09ExceptionTest`
+
+## A-09: validasi sebelum mutasi pada ubahStatus()
+- Pertanyaan: Kapan `this.status` diubah — sebelum atau setelah validasi?
+- Keputusan: Validasi dilakukan lebih dulu. `this.status` hanya diubah setelah dipastikan perpindahan sah. Jika tidak sah, `StatusTidakSahException` dilempar dan objek tidak berubah.
+- Alasan: Pola "lempar exception sebelum mutasi" memastikan objek tetap konsisten. Kalau status diubah dulu baru validasi gagal, objek sudah berada dalam keadaan tidak valid dan tidak bisa dipulihkan.
+- Dampak ke kode: `Peminjaman.ubahStatus()` — baris `this.status = baru` berada setelah blok validasi, bukan sebelumnya.
+- Tes yang membuktikan: `Minggu09ExceptionTest`
+
 ## Asumsi lain
 
-## A-05: rumus denda progresif
+## A-10: rumus denda progresif
 - Keputusan: `DendaProgresif.hitung(aset, n)` menghitung Σ aset.hitungDenda(i) untuk i dari 1 sampai n. Ini berarti hari ke-1 dikenai denda 1× tarif harian, hari ke-2 dikenai 2× tarif harian, dan seterusnya secara kumulatif.
 - Alasan: Rumus ini memenuhi syarat minimal yang diuji: 0 hari = 0, tidak pernah lebih murah dari DendaFlat, dan tidak pernah turun saat hari bertambah.
 - Dampak ke kode: `DendaProgresif.hitung()` sudah diimplementasikan dengan loop akumulatif.
