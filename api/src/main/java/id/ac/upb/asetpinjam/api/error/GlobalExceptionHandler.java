@@ -3,8 +3,10 @@ package id.ac.upb.asetpinjam.api.error;
 import id.ac.upb.asetpinjam.api.aset.AsetSudahAdaException;
 import id.ac.upb.asetpinjam.api.aset.AsetTidakDitemukanException;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
@@ -28,5 +30,17 @@ public class GlobalExceptionHandler {
     public ResponseEntity<KesalahanApi> tanganiIllegalArgument(IllegalArgumentException e) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(new KesalahanApi(400, e.getMessage(), Map.of()));
+    }
+
+    /** Validasi @Valid gagal: kumpulkan pesan per field ke dalam map kesalahan. */
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<KesalahanApi> tanganiValidasi(MethodArgumentNotValidException e) {
+        Map<String, String> kesalahan = e.getBindingResult().getFieldErrors().stream()
+                .collect(Collectors.toMap(
+                        fe -> fe.getField(),
+                        fe -> fe.getDefaultMessage(),
+                        (a, b) -> a));
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST)
+                .body(new KesalahanApi(400, "Validasi gagal", kesalahan));
     }
 }
