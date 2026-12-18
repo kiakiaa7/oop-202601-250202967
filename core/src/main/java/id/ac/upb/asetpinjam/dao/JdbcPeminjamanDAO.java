@@ -90,9 +90,10 @@ public class JdbcPeminjamanDAO implements PeminjamanDAO {
                         rs.getString("peminjam_id"),
                         rs.getString("peminjam_nama")
                 );
-                Aset aset = asetDao.cariByKode(rs.getString("aset_kode"))
+                String asetKode = rs.getString("aset_kode");
+                Aset aset = asetDao.cariByKode(asetKode)
                         .orElseThrow(() -> new DataAksesException(
-                                "Aset tidak ditemukan: " + rs.getString("aset_kode"), null));
+                                "Aset tidak ditemukan: " + asetKode, null));
 
                 Peminjaman hasil = new Peminjaman(
                         rs.getString("id"),
