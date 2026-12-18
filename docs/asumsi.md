@@ -85,3 +85,10 @@ Format tiap entri:
 - Keputusan: `DendaProgresif.hitung(aset, n)` menghitung Σ aset.hitungDenda(i) untuk i dari 1 sampai n. Ini berarti hari ke-1 dikenai denda 1× tarif harian, hari ke-2 dikenai 2× tarif harian, dan seterusnya secara kumulatif.
 - Alasan: Rumus ini memenuhi syarat minimal yang diuji: 0 hari = 0, tidak pernah lebih murah dari DendaFlat, dan tidak pernah turun saat hari bertambah.
 - Dampak ke kode: `DendaProgresif.hitung()` sudah diimplementasikan dengan loop akumulatif.
+
+## A-11: strategi repository saat database tidak tersedia
+- Pertanyaan: Bagaimana aplikasi berjalan saat DB_URL tidak di-set (mis. saat tes unit)?
+- Keputusan: InMemoryAsetRepository dan InMemoryPeminjamanRepository tetap aktif sebagai implementasi default (@Repository). Implementasi JDBC didaftarkan manual dan hanya dipakai saat docker compose up dengan DB_URL tersedia.
+- Alasan: Tes minggu 12-13 tidak membutuhkan database; mematikan konteks test hanya karena tidak ada DB_URL akan merusak CI.
+- Dampak ke kode: AsetPinjamApplication hanya menambahkan @Bean JadwalPeminjaman; repository tetap dipilih Spring secara otomatis dari @Repository yang tersedia.
+- Tes yang membuktikan: Minggu12AsetApiTest dan Minggu13LanjutanApiTest tetap hijau tanpa DB_URL.
